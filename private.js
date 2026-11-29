@@ -187,12 +187,14 @@
     // ---------------- render: life ----------------
     function mapBlock() {
         var n = state.places.length, pinned = state.entries.filter(function (e) { return e.lat != null; }).length;
+        var saved = state.places.filter(function (p) { return p.s; }).length, visited = n - saved;
         return '<div class="pv-mapbox">' +
             '<div id="pv-map"></div>' +
             '<div class="pv-mapbar">' +
-            '<span>📍 ' + n + ' 个去过的地点（来自 Google 地图）· ' + pinned + ' 条记录带定位</span>' +
+            '<span><i class="pv-dot visited"></i>去过 ' + visited + ' · <i class="pv-dot saved"></i>收藏 ' + saved +
+            ' · <i class="pv-dot entry"></i>记录 ' + pinned + '</span>' +
             '<span class="pv-spacer"></span>' +
-            '<label class="btn btn-small">导入 Google 地图记录<input type="file" id="pv-import" accept=".json,application/json" multiple hidden></label>' +
+            '<label class="btn btn-small">导入 Google 地图记录<input type="file" id="pv-import" accept=".json,.csv,application/json,text/csv" multiple hidden></label>' +
             (n ? '<button class="btn btn-small btn-ghost" data-act="clear-places">清除导入的地点</button>' : '') +
             '<button class="btn btn-small btn-ghost" data-act="import-help">如何导出？</button>' +
             '</div></div>';
@@ -364,10 +366,12 @@
                 maxZoom: 18, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
             var pts = [];
             state.places.forEach(function (p) {
-                var tip = (p.n ? "<b>" + esc(p.n) + "</b><br>" : "") +
+                var tip = (p.n ? "<b>" + esc(p.n) + "</b><br>" : "") + (p.s ? "⭐ " + esc(p.s) + "<br>" : "") + (p.note ? esc(p.note) + "<br>" : "") +
                     (p.f ? esc(p.f) + (p.l && p.l !== p.f ? " – " + esc(p.l) : "") : "") +
                     (p.c > 1 ? "<br>" + p.c + " 次" : "");
-                L.circleMarker([p.lat, p.lng], { radius: 5, color: "#e8590c", weight: 1, fillColor: "#ff922b", fillOpacity: 0.75 })
+                L.circleMarker([p.lat, p.lng], p.s
+                        ? { radius: 6, color: "#7b2cbf", weight: 1, fillColor: "#9d4edd", fillOpacity: 0.8 }
+                        : { radius: 5, color: "#e8590c", weight: 1, fillColor: "#ff922b", fillOpacity: 0.75 })
                     .bindPopup(tip || "去过的地点").addTo(map);
                 pts.push([p.lat, p.lng]);
             });
@@ -399,9 +403,9 @@
 
     function extractVisits(json) {
         var out = [];
-        function add(ll, time, name) {
+        function add(ll, time, name, list) {
             if (!ll || (Math.abs(ll[0]) < 0.001 && Math.abs(ll[1]) < 0.001)) return;
-            out.push({ lat: ll[0], lng: ll[1], t: time ? String(time).slice(0, 10) : "", n: name || "" });
+            out.push({ lat: ll[0], lng: ll[1], t: time ? String(time).slice(0, 10) : "", n: name || "", s: list || "" });
         }
         // 1) Phone export: { semanticSegments: [ { startTime, visit: { topCandidate: { placeLocation: { latLng } } } } ] }
         if (json && json.semanticSegments) {
@@ -428,7 +432,8 @@
         if (json && json.type === "FeatureCollection" && json.features) {
             json.features.forEach(function (f) {
                 var c = f.geometry && f.geometry.coordinates, pr = f.properties || {};
-                if (c) add([c[1], c[0]], pr.date || pr.Updated || "", (pr.location && pr.location.name) || pr.Title || pr.name);
+                if (c) add([c[1], c[0]], pr.date || pr.Published || pr.Updated || "",
+                    (pr.location && pr.location.name) || pr.Title || pr.name, "Starred / 已加星标");
             });
         }
         return out;
@@ -445,20 +450,89 @@
                 if (v.t && (!p.f || v.t < p.f)) p.f = v.t;
                 if (v.t && (!p.l || v.t > p.l)) p.l = v.t;
                 if (v.n && !p.n) p.n = v.n;
+                if (v.s && !p.s) p.s = v.s;
+                if (v.note && !p.note) p.note = v.note;
             } else {
                 idx[k] = state.places.length;
                 state.places.push({ lat: Math.round(v.lat * 1e4) / 1e4, lng: Math.round(v.lng * 1e4) / 1e4,
                     n: v.n || "", f: v.t, l: v.t, c: 1 });
+                if (v.s) state.places[state.places.length - 1].s = v.s;
+                if (v.note) state.places[state.places.length - 1].note = v.note;
                 added++;
             }
         });
         return added;
     }
 
+    // ---- Google Takeout "Saved" lists: one CSV per list (Title, Note, URL, Comment) ----
+    function parseCSV(text) {
+        var rows = [], row = [], cur = "", q = false;
+        text = text.replace(/^\uFEFF/, "");
+        for (var i = 0; i < text.length; i++) {
+            var ch = text[i];
+            if (q) {
+                if (ch === '"' && text[i + 1] === '"') { cur += '"'; i++; }
+                else if (ch === '"') q = false;
+                else cur += ch;
+            } else if (ch === '"') q = true;
+            else if (ch === ",") { row.push(cur); cur = ""; }
+            else if (ch === "\n" || ch === "\r") {
+                if (ch === "\r" && text[i + 1] === "\n") i++;
+                row.push(cur); cur = ""; if (row.some(function (c) { return c.trim(); })) rows.push(row); row = [];
+            } else cur += ch;
+        }
+        row.push(cur); if (row.some(function (c) { return c.trim(); })) rows.push(row);
+        return rows;
+    }
+    function coordsFromUrl(u) {
+        var m = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(u) || /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(u) ||
+                /[?&](?:q|query|ll)=(-?\d+\.\d+),\+?(-?\d+\.\d+)/.exec(u) || /\/(?:search|place)\/(-?\d+\.\d+),\+?(-?\d+\.\d+)/.exec(u);
+        return m ? [parseFloat(m[1]), parseFloat(m[2])] : null;
+    }
+    function savedListFromCSV(text, fileName) {
+        var rows = parseCSV(text);
+        if (!rows.length) return [];
+        var head = rows[0].map(function (h) { return h.trim().toLowerCase(); });
+        var iT = head.indexOf("title"), iN = head.indexOf("note"), iU = head.indexOf("url");
+        if (iT < 0 || iU < 0) return [];
+        var list = fileName.replace(/\.csv$/i, "");
+        return rows.slice(1).map(function (r) {
+            return { title: (r[iT] || "").trim(), note: iN >= 0 ? (r[iN] || "").trim() : "", url: r[iU] || "", list: list };
+        }).filter(function (x) { return x.title || x.url; });
+    }
+    function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    function geocodeName(q) {
+        return fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(q))
+            .then(function (r) { return r.json(); })
+            .then(function (res) { return res.length ? [parseFloat(res[0].lat), parseFloat(res[0].lon)] : null; })
+            .catch(function () { return null; });
+    }
+    function resolveSaved(items, onProgress) {
+        var out = [], miss = [], i = 0;
+        function next() {
+            if (i >= items.length) return Promise.resolve({ visits: out, miss: miss });
+            var it = items[i++], ll = coordsFromUrl(it.url);
+            var p = ll ? Promise.resolve(ll) : (it.title ? sleep(1100).then(function () { return geocodeName(it.title); }) : Promise.resolve(null));
+            return p.then(function (res) {
+                if (res) out.push({ lat: res[0], lng: res[1], t: "", n: it.title, s: it.list, note: it.note });
+                else miss.push(it.title || it.url);
+                onProgress(i, items.length);
+                return next();
+            });
+        }
+        return next();
+    }
+
     function importFiles(files) {
-        var total = 0, added = 0, bad = 0;
+        var total = 0, added = 0, bad = 0, savedItems = [];
         var jobs = Array.prototype.map.call(files, function (file) {
             return file.text().then(function (txt) {
+                if (/\.csv$/i.test(file.name)) {
+                    var s = savedListFromCSV(txt, file.name);
+                    if (!s.length) bad++;
+                    savedItems = savedItems.concat(s);
+                    return;
+                }
                 var v = extractVisits(JSON.parse(txt));
                 if (!v.length) bad++;
                 total += v.length; added += mergePlaces(v);
@@ -466,10 +540,21 @@
         });
         toast("正在读取文件…");
         Promise.all(jobs).then(function () {
+            if (!savedItems.length) return [];
+            var bar = $(".pv-mapbar span");
+            return resolveSaved(savedItems, function (i, n) {
+                if (bar) bar.textContent = "正在为收藏地点查找坐标… " + i + " / " + n;
+            }).then(function (r) {
+                total += r.visits.length; added += mergePlaces(r.visits);
+                return r.miss;
+            });
+        }).then(function (miss) {
             if (added) state.dirty = true;
             render();
-            if (total) toast("✓ 读取到 " + total + " 次到访，新增 " + added + " 个地点。记得点“保存到网站”。");
-            else toast("没有在文件里找到地点数据。请确认是 Google 地图导出的 Timeline 文件。", true);
+            if (total) toast("✓ 读取到 " + total + " 个地点，新增 " + added + " 个。" +
+                (miss.length ? miss.length + " 个没找到坐标。" : "") + "记得点“保存到网站”。");
+            else toast("没有在文件里找到地点数据。请确认是 Google 地图导出的文件。", true);
+            if (miss.length && window.console) console.log("未找到坐标的地点：", miss);
         });
     }
 
@@ -478,7 +563,11 @@
         wrap.innerHTML = '<div class="pv-modal"><div class="pv-form"><h2>如何导出 Google 地图记录</h2>' +
             '<p><b>方式一：时间轴 Timeline（推荐）</b><br>手机上打开 <b>Google 地图</b> → 点右上角头像 → <b>你的时间轴 (Your Timeline)</b> → 右上角 <b>⋮</b> → <b>位置和隐私设置</b> → <b>导出时间轴数据 (Export Timeline data)</b>。<br>' +
             '安卓也可以在 <b>手机设置 → 位置信息 → 位置信息服务 → 时间轴 → 导出时间轴数据</b>。<br>会得到一个 <code>Timeline.json</code> 文件，传到电脑或直接在手机上用本页“导入”按钮选择它。</p>' +
-            '<p><b>方式二：Google Takeout</b><br>打开 takeout.google.com，只勾选 <b>Location History (Timeline)</b> 或 <b>Saved / 地图（你的地点）</b>，导出后解压，选择里面的 .json 文件（可一次选多个）。</p>' +
+            '<p><b>方式二：你收藏/标注的地点（Google Takeout）</b><br>电脑上打开 <b>takeout.google.com</b> → 先点“取消全选” → 勾选 <b>已保存 (Saved)</b> 和 <b>地图（您的地点）Maps (your places)</b> → 下一步 → 创建导出。几分钟后邮件里会有下载链接。解压后：<br>' +
+            '• <code>Maps (your places)/Saved Places.json</code>：加星标的地点<br>' +
+            '• <code>Saved/</code> 文件夹里的每个 <code>.csv</code>：你的每个收藏列表（想去的地方、收藏夹、自建列表等）<br>' +
+            '在本页点“导入”，可以一次多选这些文件。CSV 里没有坐标的地点会按名称自动查找，每个约 1 秒，请耐心等待。</p>' +
+            '<p><b>方式三：Takeout 里的旧时间轴</b><br>勾选 <b>Location History (Timeline)</b>，可导出 2024 年迁移前的历史记录。</p>' +
             '<p class="pv-hint">文件只在你的浏览器里读取，只提取“去过的地点”的坐标和日期，并和其他内容一起加密保存，不会以明文上传。</p>' +
             '<div class="pv-actions"><button type="button" class="btn btn-primary" data-act="cancel">知道了</button></div></div></div>';
         document.body.appendChild(wrap.firstChild);

@@ -686,3 +686,8 @@ p { margin: 0 0 14px; }
     .pv-form { padding: 22px 18px 18px; }
     #pv-map { height: 300px; }
 }
+
+.pv-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 4px 0 2px; vertical-align: 0; }
+.pv-dot.visited { background: #ff922b; }
+.pv-dot.saved { background: #9d4edd; }
+.pv-dot.entry { background: #2a81cb; }
