@@ -575,3 +575,114 @@ p { margin: 0 0 14px; }
 
 .book-meta span + span::before { content: "·"; margin: 0 8px; color: var(--light); }
 .page-lead + .year-group { border-top: none; padding-top: 0; }
+
+/* =========================================================
+   Private pages: lock screen, toolbar, editor, map
+   ========================================================= */
+.lock-box {
+    max-width: 380px;
+    margin: 30px auto 60px;
+    padding: 34px 32px 26px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    text-align: center;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.05);
+}
+.lock-icon { font-size: 30px; }
+.lock-box h2 { font-family: var(--serif); margin: 6px 0 4px; }
+.lock-box p { color: var(--muted); font-size: 14.5px; }
+.lock-box input[type=password] {
+    width: 100%; padding: 11px 14px; font-size: 16px;
+    border: 1px solid #d0d5db; border-radius: 8px; margin: 6px 0 10px;
+}
+.pv-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--muted); margin-bottom: 14px; text-align: left; }
+.lock-box .btn { width: 100%; }
+.pv-msg { color: #c0392b; font-size: 14px; min-height: 20px; margin-top: 10px; }
+
+.btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    font: inherit; font-size: 14.5px; font-weight: 600;
+    padding: 8px 16px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; color: var(--text);
+    transition: background .15s, border-color .15s;
+}
+.btn:hover { background: var(--bg-soft); }
+.btn:disabled { opacity: .6; cursor: default; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary:hover { background: #163d6c; }
+.btn-save { background: #1a7f45; border-color: #1a7f45; color: #fff; }
+.btn-save:hover { background: #146637; }
+.btn-ghost { border-color: transparent; color: var(--muted); }
+.btn-danger { color: #c0392b; }
+.btn-small { font-size: 13px; padding: 4px 10px; font-weight: 500; }
+
+.pv-toolbar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 12px 0 18px; margin-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+    position: sticky; top: 64px; background: #fff; z-index: 5;
+}
+.pv-spacer { flex: 1; }
+.pv-status { color: #b26b00; font-size: 13.5px; }
+
+.entry-actions { float: right; display: flex; gap: 6px; opacity: 0; transition: opacity .15s; }
+.book:hover .entry-actions, .life-entry:hover .entry-actions { opacity: 1; }
+.life-entry { position: relative; }
+
+.pv-modal {
+    position: fixed; inset: 0; background: rgba(20, 24, 30, .45);
+    display: flex; align-items: flex-start; justify-content: center;
+    padding: 40px 16px; overflow-y: auto; z-index: 1000;
+}
+.pv-form {
+    background: #fff; border-radius: 14px; width: 100%; max-width: 720px;
+    padding: 28px 30px 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, .2);
+}
+.pv-form h2 { font-family: var(--serif); margin: 0 0 18px; }
+.pv-field { display: block; margin-bottom: 14px; flex: 1; }
+.pv-field > span { display: block; font-size: 13.5px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.pv-field em { font-weight: 400; font-style: normal; color: var(--light); }
+.pv-field input, .pv-field textarea, .pv-field select {
+    width: 100%; font: inherit; font-size: 15px; line-height: 1.6;
+    padding: 9px 12px; border: 1px solid #d0d5db; border-radius: 8px; background: #fff;
+}
+.pv-field textarea { resize: vertical; min-height: 90px; }
+.pv-field input:focus, .pv-field textarea:focus, .pv-field select:focus {
+    outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.pv-row { display: flex; gap: 14px; }
+.pv-geo { align-items: flex-end; }
+.pv-geo .btn { margin-bottom: 14px; white-space: nowrap; }
+.pv-geo-msg { font-size: 13.5px; color: #1a7f45; margin: -6px 0 12px; }
+.pv-sub { font-size: 13.5px; font-weight: 700; color: var(--text); margin: 6px 0 8px; }
+.pv-idea { background: var(--bg-soft); border-radius: 10px; padding: 14px 16px 10px; margin-bottom: 12px; }
+.pv-idea .btn { margin-bottom: 4px; }
+.pv-form > .btn-small { margin-bottom: 18px; }
+.pv-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.pv-hint { font-size: 13px; color: var(--light); margin: 12px 0 0; }
+.pv-ok { color: #1a7f45; font-size: 14px; }
+.pv-form code { background: var(--bg-soft); padding: 1px 6px; border-radius: 4px; }
+
+.pv-toast {
+    position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+    background: #1f2328; color: #fff; padding: 11px 20px; border-radius: 10px;
+    font-size: 14.5px; z-index: 2000; box-shadow: 0 8px 24px rgba(0,0,0,.2); max-width: 90vw;
+}
+.pv-toast.bad { background: #c0392b; }
+
+.pv-mapbox { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 10px 0 34px; }
+#pv-map { height: 380px; background: #eef1f4; }
+.pv-mapbar {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+    padding: 10px 14px; font-size: 14px; color: var(--muted); border-top: 1px solid var(--line);
+}
+.pv-mapbar label.btn { cursor: pointer; }
+
+@media (max-width: 820px) {
+    .pv-row { flex-direction: column; gap: 0; }
+    .pv-geo .btn { margin-top: -6px; }
+    .entry-actions { opacity: 1; float: none; margin-bottom: 6px; }
+    .pv-toolbar { top: 0; }
+    .pv-form { padding: 22px 18px 18px; }
+    #pv-map { height: 300px; }
+}
