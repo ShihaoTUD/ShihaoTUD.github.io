@@ -253,7 +253,7 @@ p { margin: 0 0 14px; }
 
 .row {
     display: grid;
-    grid-template-columns: 130px 1fr;
+    grid-template-columns: 165px 1fr;
     gap: 24px;
     padding: 14px 0;
     border-bottom: 1px solid var(--line);
@@ -266,6 +266,7 @@ p { margin: 0 0 14px; }
     font-size: 14.5px;
     font-variant-numeric: tabular-nums;
     padding-top: 1px;
+    white-space: nowrap;
 }
 
 .row .what strong { font-weight: 600; }
