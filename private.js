@@ -76,9 +76,40 @@
     var fileCache = null;
     function loadFile() {
         if (fileCache) return Promise.resolve(fileCache);
-        return fetch(DATA_PATH + "?t=" + Date.now(), { cache: "no-store" })
-            .then(function (r) { if (!r.ok) throw new Error("data file missing"); return r.json(); })
-            .then(function (f) { fileCache = f; return f; });
+        function fromPages() {
+            return fetch(DATA_PATH + "?t=" + Date.now(), { cache: "no-store" })
+                .then(function (r) { if (!r.ok) throw new Error("data file missing"); return r.json(); });
+        }
+        // With a token, read straight from GitHub: always the newest version
+        // (the public site can lag a few minutes behind after a save).
+        var p = getToken()
+            ? fetch("https://api.github.com/repos/" + REPO + "/contents/" + DATA_PATH + "?ref=" + BRANCH + "&t=" + Date.now(),
+                    { headers: { "Authorization": "Bearer " + getToken(), "Accept": "application/vnd.github.raw" }, cache: "no-store" })
+                .then(function (r) { if (!r.ok) throw new Error("api"); return r.json(); })
+                .catch(fromPages)
+            : fromPages();
+        return p.then(function (f) { fileCache = f; return f; });
+    }
+
+    // ---------------- local draft (never lose writing) ----------------
+    var LS_DRAFT = "pv_draft_" + KIND;
+    function saveDraft() {
+        if (!state.key) return;
+        encryptData({ entries: state.entries, places: state.places, updated: Date.now() }).then(function (txt) {
+            try { localStorage.setItem(LS_DRAFT, txt); } catch (e) {}
+        });
+    }
+    function clearDraft() { try { localStorage.removeItem(LS_DRAFT); } catch (e) {} }
+    function restoreDraft(remoteUpdated) {
+        var raw; try { raw = localStorage.getItem(LS_DRAFT); } catch (e) { raw = null; }
+        if (!raw) return Promise.resolve(false);
+        var f; try { f = JSON.parse(raw); } catch (e) { clearDraft(); return Promise.resolve(false); }
+        return decryptFile(f, state.key).then(function (d) {
+            if ((d.updated || 0) <= (remoteUpdated || 0)) { clearDraft(); return false; }
+            state.entries = d.entries || []; state.places = d.places || [];
+            state.dirty = true;
+            return true;
+        }).catch(function () { return false; });
     }
 
     function unlockWithPassword(pw, remember) {
@@ -86,7 +117,7 @@
             var salt = unb64(file.salt);
             return deriveKey(pw, salt).then(function (key) {
                 return decryptFile(file, key).then(function (data) {
-                    state.key = key; state.salt = salt; state.entries = data.entries || []; state.places = data.places || [];
+                    state.key = key; state.salt = salt; state.entries = data.entries || []; state.places = data.places || []; state.remoteUpdated = data.updated || 0;
                     if (remember) {
                         crypto.subtle.exportKey("raw", key).then(function (raw) {
                             try { localStorage.setItem(LS_KEY, JSON.stringify({ k: b64(raw), s: file.salt })); } catch (e) {}
@@ -106,7 +137,7 @@
             return crypto.subtle.importKey("raw", unb64(saved.k), "AES-GCM", true, ["encrypt", "decrypt"])
                 .then(function (key) {
                     return decryptFile(file, key).then(function (data) {
-                        state.key = key; state.salt = unb64(file.salt); state.entries = data.entries || []; state.places = data.places || [];
+                        state.key = key; state.salt = unb64(file.salt); state.entries = data.entries || []; state.places = data.places || []; state.remoteUpdated = data.updated || 0;
                     });
                 });
         }).catch(function (e) { try { localStorage.removeItem(LS_KEY); } catch (x) {} throw e; });
@@ -132,7 +163,7 @@
             var btn = $("#pv-unlock button");
             btn.disabled = true; btn.textContent = "Unlocking… / 解锁中…";
             unlockWithPassword($("#pv-pw").value, $("#pv-remember").checked)
-                .then(render)
+                .then(afterUnlock)
                 .catch(function () { showLock("Wrong password / 密码错误"); });
         });
     }
@@ -225,6 +256,7 @@
     }
 
     function render() {
+        if (state.dirty) saveDraft();
         root.innerHTML = toolbar() + '<div class="pv-content">' +
             (KIND === "books" ? renderBooks() : mapBlock() + renderLife()) + '</div>';
         if (KIND === "life") initMap();
@@ -278,8 +310,8 @@
                 field("内容 Text", "text", e.text, "textarea", "换行即分段");
         }
         h += '<div class="pv-actions"><button type="button" class="btn btn-ghost" data-act="cancel">取消 Cancel</button>' +
-            '<button type="submit" class="btn btn-primary">完成 Done</button></div>' +
-            '<p class="pv-hint">点“完成”后内容先保存在本页，再点顶部的“保存到网站”才会发布。</p></form></div>';
+            '<button type="submit" class="btn btn-primary">保存 Save</button></div>' +
+            '<p class="pv-hint">点“保存”会直接保存到网站；如果网络或令牌有问题，内容会先暂存在这台设备上，不会丢失。</p></form></div>';
         var wrap = document.createElement("div");
         wrap.innerHTML = h;
         document.body.appendChild(wrap.firstChild);
@@ -322,6 +354,7 @@
             else state.entries.unshift(obj);
             state.dirty = true;
             closeEditor(); render();
+            save();
         });
     }
     function geocode(form) {
@@ -583,7 +616,8 @@
         var has = !!getToken();
         var wrap = document.createElement("div");
         wrap.innerHTML = '<div class="pv-modal"><form class="pv-form" id="pv-set"><h2>GitHub 发布设置</h2>' +
-            '<p>保存到网站需要一个 GitHub 访问令牌（token）。它只保存在<strong>这台设备的浏览器</strong>里，不会上传到网站。</p>' +
+            '<p>保存到网站需要一个 GitHub 访问令牌（token）。它只保存在<strong>这台设备的浏览器</strong>里，不会上传到网站。你的内容已暂存在本机，设置好令牌后会自动发布。</p>' +
+            '<p class="pv-hint" style="margin-top:0">还没有令牌？<a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">点这里生成</a>：Repository access 只选 ShihaoTUD.github.io，Permissions → Contents 选 Read and write。</p>' +
             (has ? '<p class="pv-ok">✓ 已设置令牌。如需更换，在下面粘贴新的令牌。</p>' : '') +
             field("GitHub token", "token", "", "password") +
             '<div class="pv-actions">' +
@@ -619,7 +653,7 @@
         if (!getToken()) { openSettings(true); return; }
         var btn = $('[data-act="save"]');
         if (btn) { btn.disabled = true; btn.textContent = "Saving… / 保存中…"; }
-        encryptData({ entries: state.entries, places: state.places }).then(function (text) {
+        encryptData({ entries: state.entries, places: state.places, updated: Date.now() }).then(function (text) {
             return gh(DATA_PATH).then(function (r) {
                 if (r.status === 401 || r.status === 403) throw new Error("auth");
                 return r.ok ? r.json() : {};
@@ -631,13 +665,13 @@
                 if (r.status === 401 || r.status === 403) throw new Error("auth");
                 if (!r.ok) throw new Error("http " + r.status);
                 fileCache = JSON.parse(text);
-                state.dirty = false; render();
-                toast("✓ 已保存。网站约 1 分钟后更新。");
+                state.dirty = false; clearDraft(); render();
+                toast("✓ 已保存到网站。");
             });
         }).catch(function (e) {
             render();
-            if (e.message === "auth") { toast("令牌无效或没有权限，请重新设置。", true); openSettings(true); }
-            else toast("保存失败，请检查网络后重试。(" + e.message + ")", true);
+            if (e.message === "auth") { toast("令牌无效、已过期或没有写入权限，请重新设置。内容已暂存在本机。", true); openSettings(true); }
+            else toast("保存失败（" + e.message + "）。内容已暂存在本机，稍后点“保存到网站”重试。", true);
         });
     }
 
@@ -690,5 +724,11 @@
         root.innerHTML = '<p class="todo">This browser does not support encryption. Please use a modern browser over HTTPS.</p>';
         return;
     }
-    tryRemembered().then(render).catch(function () { showLock(); });
+    function afterUnlock() {
+        return restoreDraft(state.remoteUpdated).then(function (restored) {
+            render();
+            if (restored) toast("已恢复上次没有保存到网站的内容，请点“保存到网站”。");
+        });
+    }
+    tryRemembered().then(afterUnlock).catch(function () { showLock(); });
 })();
