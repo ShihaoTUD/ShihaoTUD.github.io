@@ -619,7 +619,9 @@
             '<p>保存到网站需要一个 GitHub 访问令牌（token）。它只保存在<strong>这台设备的浏览器</strong>里，不会上传到网站。你的内容已暂存在本机，设置好令牌后会自动发布。</p>' +
             '<p class="pv-hint" style="margin-top:0">还没有令牌？<a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">点这里生成</a>：Repository access 只选 ShihaoTUD.github.io，Permissions → Contents 选 Read and write。</p>' +
             (has ? '<p class="pv-ok">✓ 已设置令牌。如需更换，在下面粘贴新的令牌。</p>' : '') +
-            field("GitHub token", "token", "", "password") +
+            '<label class="pv-field"><span>GitHub token <em>以 github_pat_ 开头</em></span>' +
+            '<input type="text" name="token" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" ' +
+            'data-lpignore="true" data-1p-ignore style="font-family:monospace;-webkit-text-security:disc"></label>' +
             '<div class="pv-actions">' +
             (has ? '<button type="button" class="btn btn-danger" data-act="clear">清除令牌</button>' : '') +
             '<button type="button" class="btn btn-ghost" data-act="cancel">取消</button>' +
@@ -636,6 +638,10 @@
             ev.preventDefault();
             var t = form.elements.token.value.trim();
             if (!t) { form.elements.token.focus(); return; }
+            if (!/^(github_pat_|ghp_)/.test(t)) {
+                toast("这不是 GitHub 令牌。请粘贴在 GitHub 生成的、以 github_pat_ 开头的那串字符，不是网站密码。", true);
+                form.elements.token.select(); return;
+            }
             try { localStorage.setItem(LS_TOKEN, t); } catch (e) {}
             closeEditor();
             if (afterSave) save();
