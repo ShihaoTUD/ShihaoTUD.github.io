@@ -171,7 +171,7 @@
     // ---------------- toolbar ----------------
     function toolbar() {
         return '<div class="pv-toolbar">' +
-            '<button class="btn btn-primary" data-act="new">＋ ' + (KIND === "books" ? "New book / 新增书籍" : "New entry / 新增记录") + '</button>' +
+            '<button class="btn btn-primary" data-act="new">＋ ' + (KIND === "books" ? "New book / 新增书籍" : KIND === "goals" ? "New goal / 新增目标" : "New entry / 新增记录") + '</button>' +
             '<span class="pv-status">' + (state.dirty ? "● 有未保存的修改" : "") + '</span>' +
             '<span class="pv-spacer"></span>' +
             (state.dirty ? '<button class="btn btn-save" data-act="save">Save / 保存到网站</button>' : '') +
@@ -255,10 +255,47 @@
         return h;
     }
 
+    // ---------------- render: goals ----------------
+    var STATUS = { todo: "未开始 Not started", doing: "进行中 In progress", done: "已完成 Done", paused: "暂停/放弃 Paused" };
+    var CATS = ["Career 事业", "Research 科研", "Learning 学习", "Health 健康", "Finance 财务", "Travel 旅行", "Relationships 家人朋友", "Personal 个人", "Other 其他"];
+    function renderGoals() {
+        var list = state.entries.slice();
+        if (!list.length) return '<p class="todo">还没有目标，点击“新增目标”写下第一个吧。</p>';
+        var order = { doing: 0, todo: 1, paused: 2, done: 3 };
+        list.sort(function (a, b) {
+            return (b.year - a.year) || (order[a.status] - order[b.status]) || String(a.due || "9").localeCompare(String(b.due || "9"));
+        });
+        var h = "", year = null;
+        list.forEach(function (g) {
+            if (g.year !== year) {
+                if (year !== null) h += '</div></div>';
+                year = g.year;
+                var ys = list.filter(function (x) { return x.year === year; });
+                var done = ys.filter(function (x) { return x.status === "done"; }).length;
+                h += '<div class="year-group"><div class="year-label">' + esc(year) +
+                    '<div class="goal-count">' + done + ' / ' + ys.length + ' 完成</div></div><div>';
+            }
+            var pct = g.status === "done" ? 100 : Math.max(0, Math.min(100, parseInt(g.progress, 10) || 0));
+            h += '<div class="goal goal-' + esc(g.status) + '">' +
+                '<div class="entry-actions"><button class="btn btn-small" data-act="edit" data-id="' + esc(g.id) + '">Edit / 编辑</button>' +
+                '<button class="btn btn-small btn-danger" data-act="del" data-id="' + esc(g.id) + '">Delete / 删除</button></div>' +
+                '<div class="goal-top"><span class="goal-status">' + esc(STATUS[g.status] || "") + '</span>' +
+                (g.category ? '<span class="goal-cat">' + esc(g.category) + '</span>' : '') +
+                (g.due ? '<span class="goal-due">截止 ' + esc(g.due) + '</span>' : '') + '</div>' +
+                '<h4>' + (g.status === "done" ? "✓ " : "") + esc(g.title) + '</h4>' +
+                '<div class="goal-bar"><span style="width:' + pct + '%"></span></div><div class="goal-pct">' + pct + '%</div>' +
+                (g.why ? '<div class="goal-why">' + paras(g.why) + '</div>' : '') +
+                (g.steps ? '<div class="goal-steps">' + paras(g.steps) + '</div>' : '') +
+                (g.review ? '<div class="label" style="margin-top:12px">Review · 复盘</div>' + paras(g.review) : '') +
+                '</div>';
+        });
+        return h + '</div></div>';
+    }
+
     function render() {
         if (state.dirty) saveDraft();
         root.innerHTML = toolbar() + '<div class="pv-content">' +
-            (KIND === "books" ? renderBooks() : mapBlock() + renderLife()) + '</div>';
+            (KIND === "books" ? renderBooks() : KIND === "goals" ? renderGoals() : mapBlock() + renderLife()) + '</div>';
         if (KIND === "life") initMap();
     }
 
@@ -293,6 +330,22 @@
                 '<button type="button" class="btn btn-small" data-act="add-idea">＋ 添加要点</button>' +
                 field("摘录 Favourite quote", "quote", b.quote, "textarea") +
                 field("我的思考 My thoughts", "thoughts", b.thoughts, "textarea");
+        } else if (KIND === "goals") {
+            var g = item || { year: new Date().getFullYear(), title: "", category: "", status: "todo", progress: 0, due: "", why: "", steps: "", review: "" };
+            var sOpts = Object.keys(STATUS).map(function (k) {
+                return '<option value="' + k + '"' + (g.status === k ? " selected" : "") + '>' + STATUS[k] + '</option>'; }).join("");
+            var cOpts = '<option value="">—</option>' + CATS.map(function (c) {
+                return '<option' + (g.category === c ? " selected" : "") + '>' + c + '</option>'; }).join("");
+            h += field("目标 Goal *", "title", g.title, "text", "例如：找到一份地质力学方向的工作") +
+                '<div class="pv-row">' + field("年份 Year", "year", g.year, "number") +
+                '<label class="pv-field"><span>类别 Category</span><select name="category">' + cOpts + '</select></label>' +
+                field("截止日期 Due", "due", g.due, "date") + '</div>' +
+                '<div class="pv-row"><label class="pv-field"><span>状态 Status</span><select name="status">' + sOpts + '</select></label>' +
+                '<label class="pv-field"><span>进度 Progress <em id="pv-pct">' + (g.progress || 0) + '%</em></span>' +
+                '<input type="range" name="progress" min="0" max="100" step="5" value="' + (g.progress || 0) + '"></label></div>' +
+                field("为什么 Why", "why", g.why, "textarea", "这个目标对你意味着什么") +
+                field("计划/步骤 Steps", "steps", g.steps, "textarea", "每行一步") +
+                field("复盘 Review", "review", g.review, "textarea", "完成或年底时写");
         } else {
             var d = new Date();
             var e = item || { year: d.getFullYear(), month: d.getMonth() + 1, title: "", place: "", text: "" };
@@ -317,6 +370,8 @@
         document.body.appendChild(wrap.firstChild);
         var form = $("#pv-form");
         form.querySelector("input, textarea").focus();
+        if (form.elements.progress) form.elements.progress.addEventListener("input", function () {
+            $("#pv-pct").textContent = form.elements.progress.value + "%"; });
         if (form.elements.place && form.elements.lat) {
             form.elements.place.addEventListener("input", function () {
                 form.elements.lat.value = ""; form.elements.lng.value = "";
@@ -345,6 +400,11 @@
                         tx = blk.querySelector('[name="i_text"]').value;
                     if (t || tx.trim()) obj.ideas.push({ title: t, date: dt, text: tx });
                 });
+            } else if (KIND === "goals") {
+                obj = { id: item ? item.id : uid(), year: parseInt(f.year.value, 10) || new Date().getFullYear(),
+                    title: f.title.value.trim(), category: f.category.value, due: f.due.value, status: f.status.value,
+                    progress: f.status.value === "done" ? 100 : parseInt(f.progress.value, 10) || 0,
+                    why: f.why.value, steps: f.steps.value, review: f.review.value };
             } else {
                 obj = { id: item ? item.id : uid(), year: parseInt(f.year.value, 10) || new Date().getFullYear(),
                     month: parseInt(f.month.value, 10), title: f.title.value.trim(), place: f.place.value.trim(), text: f.text.value };

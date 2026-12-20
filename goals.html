@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Goals – Shihao Fu</title>
+    <meta name="description" content="Shihao Fu – geomechanics researcher, PhD from TU Delft">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <header class="site-header">
+        <div class="wrap">
+            <a class="brand" href="index.html">Shihao Fu</a>
+            <nav class="site-nav">
+                <a href="index.html">Home</a>
+                <a href="research.html">Research</a>
+                <a href="publications.html">Publications</a>
+                <a href="news.html">News</a>
+                <a href="gallery.html">Gallery</a>
+                <span class="sep"></span>
+                <a href="books.html">Book Share<span class="lock">🔒</span></a>
+                <a href="life.html">Life Journey<span class="lock">🔒</span></a>
+                <a href="goals.html" class="current">Goals<span class="lock">🔒</span></a>
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        <div class="wrap">
+            <h1 class="page-title">Goals</h1>
+            <span class="private-note">🔒 Private notes</span>
+            <p class="page-lead">What I am working towards, year by year — and an honest look back at how it went.</p>
+
+            <!-- Content is encrypted in data/goals.enc.json and is only shown after entering the password. -->
+            <div id="private-app" data-kind="goals"><p class="todo">Loading…</p></div>
+            <noscript><p class="todo">Please enable JavaScript to view this page.</p></noscript>
+            <script src="private.js"></script>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <div class="wrap">
+            <span>&copy; 2026 Shihao Fu</span>
+            <span>Last updated: November 2026</span>
+        </div>
+    </footer>
+
+</body>
+</html>
